@@ -1,7 +1,10 @@
 # Ticket Stubs
 
 These are stubs intended to be expanded into GitHub issues once the spec is
-finalized. Each is grouped by epic and roughly ordered by dependency.
+finalized. Each is grouped by epic and roughly ordered by dependency. Epic
+ordering is approximate, not strict: a few items depend on later epics —
+notably **CSV-4 depends on Epic 3 (DS-1, DS-3)** — and such cross-epic
+dependencies are called out on the individual stubs below.
 
 Each stub includes a one-line summary and acceptance hints. Detailed
 descriptions, designs, and edge-case lists are deliberately deferred until
@@ -31,7 +34,9 @@ the spec is signed off.
 - **CSV-3: `Datasets.Limits` module.** Runtime-config-driven policy
   (byte size, row count, column count, cell length).
 - **CSV-4: Raw CSV blob storage.** Write uploaded CSV to the blob
-  adapter; store the reference on the dataset row.
+  adapter; store the reference on the dataset row. *Depends on DS-1
+  (`Dataset` schema / `original_blob_ref`) and DS-3 (`Datasets.create/1`);
+  schedule after Epic 3.*
 - **CSV-5: Structured upload error reporting.** Surface aggregated errors
   in the LiveView with row/column context.
 
@@ -39,10 +44,12 @@ the spec is signed off.
 
 - **DS-1: `Dataset` schema and migration.** Headers, counts, byte size,
   blob refs, polymorphic `source` embed, `source_type` discriminator.
+  Blocks CSV-4.
 - **DS-2: `CSVSource` polymorphic embed variant.** Module with metadata
   fields and `default_mapping/1`.
 - **DS-3: `Datasets` context.** `create/1`, `get/1`, `list_recent/1`;
-  tests covering polymorphic embed round-tripping.
+  tests covering polymorphic embed round-tripping. Blocks CSV-4 (which
+  persists the blob ref via `create/1`).
 - **DS-4: Dataset preview LiveView.** Show headers, counts, and the first
   N rows streamed from blob storage.
 

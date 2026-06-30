@@ -5,7 +5,7 @@
 ```
  CSV Upload
      ↓
- Dataset Parser           (streaming reader, stores raw CSV as blob)
+ Dataset Parser           (streaming reader: validates shape + limits)
      ↓
  Dataset                  (Ecto row: headers, counts, blob refs)
      ↓
@@ -57,8 +57,12 @@ Responsibilities:
 - Validate row shape and header presence
 - Enforce `Datasets.Limits` (byte size, row count, column count, cell length)
 - Aggregate structured error reports rather than failing on the first issue
-- Write the raw CSV to blob storage
-- Return a normalized `dataset_attrs` struct: headers, counts, blob ref
+- Return a normalized `dataset_attrs` map: headers, counts, byte size
+
+`DatasetParser.parse/1` only reads and validates; it does **not** touch blob
+storage. Writing the raw CSV to the blob adapter and persisting its reference
+on the `Dataset` row is a separate step (**CSV-4**), performed by the
+`Datasets` context (DS-3) when a dataset is created.
 
 Per-cell integer derivation happens later, driven by the mapping's strategies
 when a `MidiSequence` is generated. Changing strategies does not require a
