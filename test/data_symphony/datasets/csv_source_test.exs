@@ -80,7 +80,7 @@ defmodule DataSymphony.Datasets.CSVSourceTest do
       headers = ["a", "b", "c", "d"]
       mapping = CSVSource.default_mapping(headers)
 
-      assert Map.keys(mapping.columns) |> Enum.sort() == Enum.sort(headers)
+      assert mapping.columns |> Map.keys() |> Enum.sort() == Enum.sort(headers)
     end
 
     test "handles fewer headers than default roles" do
