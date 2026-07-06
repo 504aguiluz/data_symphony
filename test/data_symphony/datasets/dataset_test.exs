@@ -20,8 +20,7 @@ defmodule DataSymphony.Datasets.DatasetTest do
     source: %{
       "__type__" => "csv",
       "original_filename" => "sales.csv",
-      "uploaded_at" => ~U[2026-06-30 12:00:00Z],
-      "mime_type" => "text/csv"
+      "uploaded_at" => ~U[2026-06-30 12:00:00Z]
     }
   }
 
@@ -90,7 +89,6 @@ defmodule DataSymphony.Datasets.DatasetTest do
 
       assert %CSVSource{
                original_filename: "sales.csv",
-               mime_type: "text/csv",
                uploaded_at: ~U[2026-06-30 12:00:00Z]
              } = reloaded.source
     end

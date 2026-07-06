@@ -32,7 +32,7 @@ storage; integer derivation happens on demand.
 The `source` field uses [`polymorphic_embed`](https://hex.pm/packages/polymorphic_embed)
 with `source_type` as the discriminator.
 
-- MVP: `CSVSource` — `original_filename`, `uploaded_at`, `mime_type`
+- MVP: `CSVSource` — `original_filename`, `uploaded_at`
 - Roadmap: `WeatherSource`, `StockSource`, `TrafficSource`, `EarthquakeSource`, …
 
 Each variant module exposes `default_mapping/1`, returning a sensible
