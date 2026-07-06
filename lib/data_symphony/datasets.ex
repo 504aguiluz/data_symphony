@@ -68,6 +68,10 @@ defmodule DataSymphony.Datasets do
   @doc """
   Lists the most recently inserted datasets, newest first.
 
+  Ordering is by `inserted_at` descending, with `id` descending as a stable
+  tiebreaker so rows inserted within the same second still return in a
+  deterministic, insertion order.
+
   Options:
 
     * `:limit` — maximum number of rows to return (defaults to
@@ -77,7 +81,7 @@ defmodule DataSymphony.Datasets do
   def list_recent(opts \\ []) do
     limit = Keyword.get(opts, :limit, @default_recent_limit)
 
-    [sort: {:desc, :inserted_at}, limit: limit]
+    [sort: [desc: :inserted_at, desc: :id], limit: limit]
     |> query()
     |> Repo.all()
   end

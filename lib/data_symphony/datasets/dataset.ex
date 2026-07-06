@@ -115,10 +115,17 @@ defmodule DataSymphony.Datasets.Dataset do
     do: from(d in query, where: d.source_type == ^source_type)
 
   @doc """
-  Orders a dataset query by `{direction, field}`; `:unset` leaves it untouched.
+  Orders a dataset query.
+
+  Accepts a single `{direction, field}` tuple or a keyword list of them (e.g.
+  `[desc: :inserted_at, desc: :id]`) for stable multi-column ordering. `:unset`
+  leaves the query untouched.
   """
-  @spec sort(Ecto.Queryable.t(), {:asc | :desc, atom()} | :unset) :: Ecto.Query.t()
+  @spec sort(Ecto.Queryable.t(), {:asc | :desc, atom()} | [{:asc | :desc, atom()}] | :unset) ::
+          Ecto.Query.t()
   def sort(query, :unset), do: query
+
+  def sort(query, order) when is_list(order), do: from(d in query, order_by: ^order)
 
   def sort(query, {direction, field}),
     do: from(d in query, order_by: [{^direction, field(d, ^field)}])
