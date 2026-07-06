@@ -8,11 +8,26 @@ defmodule DataSymphony.Datasets.Dataset do
   raw and derived blobs; the cell bytes themselves live in blob storage, not
   the database.
 
+  Both blob references point into `DataSymphony.BlobStorage` (the DB keeps only
+  the reference string, never the bytes):
+
+    * `original_blob_ref` — required pointer to the raw uploaded CSV. This is
+      the durable source of truth: cells are opaque strings (no type
+      inference, see `docs/adr/0005-integer-cells-and-row-order.md`), and every
+      MidiSequence re-derives its integers from this file. Retaining it is what
+      lets a dataset be re-mapped into new sequences without a re-upload.
+    * `derived_blob_ref` — optional, regenerable cache of the per-cell integers
+      derived from the raw CSV. It is `nil` until populated and is invalidated
+      when a mapping strategy changes, since a different strategy yields
+      different integers; it can always be rebuilt from `original_blob_ref`.
+
   `source` is a polymorphic embed carrying variant-specific provenance
   (`CSVSource` today; `WeatherSource`, `StockSource`, … on the roadmap).
   `source_type` is a denormalized discriminator column kept alongside the
   JSONB embed so that "all datasets of type X" queries stay cheap; it is
-  derived from `source` in `changeset/2` rather than cast from params.
+  derived from `source` in `changeset/2` rather than cast from params. It is an
+  `Ecto.Enum` constrained to the known source types (`:csv` today; more join
+  the list as roadmap variants land).
   """
 
   use Ecto.Schema
@@ -24,7 +39,7 @@ defmodule DataSymphony.Datasets.Dataset do
 
   @type t :: %__MODULE__{
           id: integer() | nil,
-          source_type: String.t() | nil,
+          source_type: :csv | nil,
           source: CSVSource.t() | nil,
           column_headers: [String.t()] | nil,
           row_count: non_neg_integer() | nil,
@@ -37,7 +52,7 @@ defmodule DataSymphony.Datasets.Dataset do
         }
 
   schema "datasets" do
-    field :source_type, :string
+    field :source_type, Ecto.Enum, values: [:csv]
     field :column_headers, {:array, :string}
     field :row_count, :integer
     field :column_count, :integer
@@ -89,7 +104,7 @@ defmodule DataSymphony.Datasets.Dataset do
     case get_field(changeset, :source) do
       %module{} ->
         type = get_polymorphic_type(__MODULE__, :source, module)
-        put_change(changeset, :source_type, to_string(type))
+        put_change(changeset, :source_type, type)
 
       _ ->
         changeset

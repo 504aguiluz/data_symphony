@@ -29,7 +29,7 @@ defmodule DataSymphony.Datasets.DatasetTest do
       changeset = Dataset.changeset(%Dataset{}, @valid_attrs)
 
       assert changeset.valid?
-      assert get_field(changeset, :source_type) == "csv"
+      assert get_field(changeset, :source_type) == :csv
       assert %CSVSource{original_filename: "sales.csv"} = get_field(changeset, :source)
     end
 
@@ -79,7 +79,7 @@ defmodule DataSymphony.Datasets.DatasetTest do
 
       reloaded = Repo.get!(Dataset, dataset.id)
 
-      assert reloaded.source_type == "csv"
+      assert reloaded.source_type == :csv
       assert reloaded.column_headers == ["date", "revenue"]
       assert reloaded.row_count == 100
       assert reloaded.column_count == 2

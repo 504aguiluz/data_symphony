@@ -12,7 +12,8 @@ upload creates a new record.
 Fields:
 
 - `id`
-- `source_type :: string` — discriminator for the polymorphic source
+- `source_type :: enum` — discriminator for the polymorphic source (`:csv`
+  today; more values added as roadmap variants land)
 - `source :: polymorphic_embed` — variant-specific metadata
   (`CSVSource`, future `WeatherSource`, etc.)
 - `column_headers :: array(string)` — the header row of the CSV
