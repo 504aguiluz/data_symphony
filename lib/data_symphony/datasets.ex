@@ -14,6 +14,7 @@ defmodule DataSymphony.Datasets do
   `query/1`.
   """
 
+  alias DataSymphony.BlobStorage
   alias DataSymphony.Datasets.Dataset
   alias DataSymphony.Repo
 
@@ -98,5 +99,45 @@ defmodule DataSymphony.Datasets do
     %Dataset{}
     |> Dataset.changeset(attrs)
     |> Repo.insert()
+  end
+
+  @doc """
+  Creates a dataset from a staged upload, promoting the raw CSV into durable
+  blob storage (CSV-4).
+
+  `attrs` carry the parsed metadata and the `source` embed, with
+  `original_blob_ref` pointing at the CSV-1 staging blob (e.g.
+  `"uploads/<token>/original.csv"`). This reads those staged bytes, writes them
+  under the predictable, id-based key `"datasets/<id>/original.csv"`, and
+  re-points the row's `original_blob_ref` at that final key.
+
+  The whole promotion runs in a single transaction: if the staged blob is
+  missing or the blob write fails, the insert is rolled back so a dataset is
+  never persisted pointing at a missing blob.
+  """
+  @spec create_from_upload(map()) ::
+          {:ok, Dataset.t()} | {:error, Ecto.Changeset.t() | :not_found | term()}
+  def create_from_upload(attrs) do
+    Repo.transaction(fn ->
+      with {:ok, dataset} <- create(attrs),
+           {:ok, contents} <- BlobStorage.get(dataset.original_blob_ref),
+           ref = original_blob_ref(dataset.id),
+           {:ok, ^ref} <- BlobStorage.put(ref, contents),
+           {:ok, dataset} <- put_original_blob_ref(dataset, ref) do
+        dataset
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  # The durable, predictable key for a dataset's raw CSV, derived from its id so
+  # the blob can be located without reading the row back.
+  defp original_blob_ref(id), do: "datasets/#{id}/original.csv"
+
+  defp put_original_blob_ref(dataset, ref) do
+    dataset
+    |> Ecto.Changeset.change(original_blob_ref: ref)
+    |> Repo.update()
   end
 end
