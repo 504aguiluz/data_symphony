@@ -244,3 +244,66 @@
   margin: 0;
   color: var(--ds-muted);
 }
+
+.ds-staged-item {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: #0e1420;
+}
+
+.ds-staged-head {
+  display: grid;
+  gap: 2px;
+}
+
+.ds-parse {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.ds-parse--ok {
+  border: 1px solid rgb(70 255 210 / 35%);
+  background: rgb(70 255 210 / 6%);
+}
+
+.ds-parse--error {
+  border: 1px solid rgb(255 79 191 / 35%);
+  background: rgb(255 79 191 / 6%);
+}
+
+.ds-parse-status {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.ds-parse--ok .ds-parse-status {
+  color: var(--ds-green);
+}
+
+.ds-parse--error .ds-parse-status {
+  color: var(--ds-coral);
+}
+
+.ds-parse-errors {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-parse-errors .ds-error {
+  margin: 0;
+}
+
+.ds-parse-loc {
+  margin-right: 6px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
