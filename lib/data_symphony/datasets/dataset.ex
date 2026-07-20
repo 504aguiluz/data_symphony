@@ -33,6 +33,7 @@ defmodule DataSymphony.Datasets.Dataset do
   use Ecto.Schema
 
   import Ecto.Changeset
+  import Ecto.Query
   import PolymorphicEmbed
 
   alias DataSymphony.Datasets.CSVSource
@@ -98,6 +99,44 @@ defmodule DataSymphony.Datasets.Dataset do
     |> validate_number(:column_count, greater_than_or_equal_to: 0)
     |> validate_number(:byte_size, greater_than_or_equal_to: 0)
   end
+
+  @doc """
+  Narrows a dataset query by a single field.
+
+  The `:unset` sentinel is a no-op so callers can compose optional filters
+  without branching; query building lives here rather than in the context.
+  """
+  @spec filter(Ecto.Queryable.t(), atom(), term()) :: Ecto.Query.t()
+  def filter(query, _field, :unset), do: query
+
+  def filter(query, :id, id), do: from(d in query, where: d.id == ^id)
+
+  def filter(query, :source_type, source_type),
+    do: from(d in query, where: d.source_type == ^source_type)
+
+  @doc """
+  Orders a dataset query.
+
+  Accepts a single `{direction, field}` tuple or a keyword list of them (e.g.
+  `[desc: :inserted_at, desc: :id]`) for stable multi-column ordering. `:unset`
+  leaves the query untouched.
+  """
+  @spec sort(Ecto.Queryable.t(), {:asc | :desc, atom()} | [{:asc | :desc, atom()}] | :unset) ::
+          Ecto.Query.t()
+  def sort(query, :unset), do: query
+
+  def sort(query, order) when is_list(order), do: from(d in query, order_by: ^order)
+
+  def sort(query, {direction, field}),
+    do: from(d in query, order_by: [{^direction, field(d, ^field)}])
+
+  @doc """
+  Caps the number of rows a dataset query returns; `:unset` leaves it uncapped.
+  """
+  @spec limit(Ecto.Queryable.t(), non_neg_integer() | :unset) :: Ecto.Query.t()
+  def limit(query, :unset), do: query
+
+  def limit(query, count), do: from(d in query, limit: ^count)
 
   # Mirror the embed's type onto the queryable `source_type` column.
   defp put_source_type(changeset) do
