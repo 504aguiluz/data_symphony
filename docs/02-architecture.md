@@ -64,6 +64,13 @@ storage. Writing the raw CSV to the blob adapter and persisting its reference
 on the `Dataset` row is a separate step (**CSV-4**), performed by the
 `Datasets` context (DS-3) when a dataset is created.
 
+The CSV-1 staging blob (`uploads/<token>/…`) is transient: CSV-4 copies its
+bytes to the durable `datasets/<id>/original.csv` key, and **CSV-6** deletes the
+staging copy once promotion succeeds. Uploads that are never promoted (and any
+write-then-rekey orphans) are reclaimed by a scheduled sweep (**OBAN-5**) or an
+object-store lifecycle rule. Both cleanup paths rely on the blob `delete/1`
+capability added in **F-7**.
+
 Per-cell integer derivation happens later, driven by the mapping's strategies
 when a `MidiSequence` is generated. Changing strategies does not require a
 re-upload.
