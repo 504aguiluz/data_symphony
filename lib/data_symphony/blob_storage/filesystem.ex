@@ -23,22 +23,27 @@ defmodule DataSymphony.BlobStorage.Filesystem do
          :ok <- File.mkdir_p(Path.dirname(path)),
          :ok <- File.write(path, contents) do
       {:ok, ref}
+    else
+      error -> error
     end
   end
 
   @impl true
   def get(ref) when is_binary(ref) do
-    with {:ok, path} <- resolve(ref) do
-      case File.read(path) do
-        {:error, :enoent} -> {:error, :not_found}
-        result -> result
-      end
+    with {:ok, path} <- resolve(ref),
+         {:error, :enoent} <- File.read(path) do
+      {:error, :not_found}
+    else
+      result -> result
     end
   end
 
   @impl true
   def url(ref) when is_binary(ref) do
-    with {:ok, path} <- resolve(ref), do: {:ok, "file://" <> path}
+    case resolve(ref) do
+      {:ok, path} -> {:ok, "file://" <> path}
+      error -> error
+    end
   end
 
   @doc """
