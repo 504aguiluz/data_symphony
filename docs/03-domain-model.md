@@ -12,7 +12,8 @@ upload creates a new record.
 Fields:
 
 - `id`
-- `source_type :: string` — discriminator for the polymorphic source
+- `source_type :: enum` — discriminator for the polymorphic source (`:csv`
+  today; more values added as roadmap variants land)
 - `source :: polymorphic_embed` — variant-specific metadata
   (`CSVSource`, future `WeatherSource`, etc.)
 - `column_headers :: array(string)` — the header row of the CSV
@@ -32,7 +33,7 @@ storage; integer derivation happens on demand.
 The `source` field uses [`polymorphic_embed`](https://hex.pm/packages/polymorphic_embed)
 with `source_type` as the discriminator.
 
-- MVP: `CSVSource` — `original_filename`, `uploaded_at`, `mime_type`
+- MVP: `CSVSource` — `original_filename`, `uploaded_at`
 - Roadmap: `WeatherSource`, `StockSource`, `TrafficSource`, `EarthquakeSource`, …
 
 Each variant module exposes `default_mapping/1`, returning a sensible
