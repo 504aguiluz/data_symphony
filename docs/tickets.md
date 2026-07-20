@@ -24,6 +24,10 @@ the spec is signed off.
   management, staging deploy from `main`.
 - **F-6: Blob storage adapter.** Behaviour + filesystem (dev) and
   S3-compatible (prod) implementations; used by datasets and sequences.
+- **F-7: Blob deletion support.** Add a `delete/1` callback to the
+  `DataSymphony.BlobStorage` behaviour and implement it in the filesystem
+  (dev) and S3-compatible (prod) adapters; idempotent when the ref is absent.
+  *Enables CSV-6 and OBAN-5.*
 
 ## Epic 2 — CSV Upload & Parsing
 
@@ -36,9 +40,13 @@ the spec is signed off.
 - **CSV-4: Raw CSV blob storage.** Write uploaded CSV to the blob
   adapter; store the reference on the dataset row. *Depends on DS-1
   (`Dataset` schema / `original_blob_ref`) and DS-3 (`Datasets.create/1`);
-  schedule after Epic 3.*
+  schedule after Epic 3. Leaves the CSV-1 staging blob in place — cleaned up
+  by CSV-6.*
 - **CSV-5: Structured upload error reporting.** Surface aggregated errors
   in the LiveView with row/column context.
+- **CSV-6: Staged upload blob cleanup.** After CSV-4 promotes a staged CSV to
+  `datasets/<id>/original.csv`, delete the `uploads/<token>/…` staging blob so
+  promotion is a *move*, not a copy. *Depends on F-7; relates to CSV-4.*
 
 ## Epic 3 — Dataset Domain Model
 
@@ -93,6 +101,11 @@ the spec is signed off.
   `:ready`, `:failed` updates that the LiveView subscribes to.
 - **OBAN-4: Retry & failure policy.** Backoff, max attempts, dead-letter
   observability for failed jobs.
+- **OBAN-5: Orphaned blob sweeper.** Scheduled (cron) job that prunes staged
+  `uploads/…` blobs never promoted to a dataset, plus final-key orphans left
+  when a post-write re-key fails, past a configurable TTL. *Depends on F-7 and
+  OBAN-1. In production an S3 bucket lifecycle rule on the `uploads/` prefix
+  can serve this instead.*
 
 ## Epic 7 — Audio Playback (Tone.js)
 
