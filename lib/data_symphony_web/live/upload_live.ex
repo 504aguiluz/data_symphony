@@ -30,7 +30,7 @@ defmodule DataSymphonyWeb.UploadLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Upload CSV", limits: limits, staged: [])
+     |> assign(page_title: "Upload CSV", limits: limits, staged: [], pending: nil)
      |> allow_upload(:dataset,
        accept: [".csv", "text/csv"],
        max_entries: 1,
@@ -120,6 +120,8 @@ defmodule DataSymphonyWeb.UploadLive do
           </li>
         </ul>
       </.panel>
+
+      <.truncate_modal :if={@pending} pending={@pending} limits={@limits} />
     </main>
     """
   end
@@ -132,26 +134,88 @@ defmodule DataSymphonyWeb.UploadLive do
   end
 
   def handle_event("stage", _params, socket) do
-    staged =
+    records =
       consume_uploaded_entries(socket, :dataset, fn %{path: path}, entry ->
-        token = Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false)
-        ref = "uploads/#{token}/#{Path.basename(entry.client_name)}"
-        {:ok, stored} = BlobStorage.put(ref, File.read!(path))
-
         {:ok,
          %{
-           id: token,
-           ref: stored,
+           id: Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false),
            name: entry.client_name,
            size: entry.client_size,
+           content: File.read!(path),
            parse: DatasetParser.parse(path)
          }}
       end)
 
+    staged = Enum.map(records, &stage_record/1)
+    pending = Enum.find_value(records, &pending_truncation/1)
+
     {:noreply,
      socket
      |> update(:staged, &(staged ++ &1))
+     |> assign(:pending, pending)
      |> put_flash(:info, "Staged #{length(staged)} file(s) for parsing.")}
+  end
+
+  # Opt-in truncation (CSV-6): rewrite the over-limit file to the configured
+  # caps, then replace its errored staged entry with the now-clean result.
+  def handle_event("confirm_truncate", _params, %{assigns: %{pending: nil}} = socket) do
+    {:noreply, socket}
+  end
+
+  def handle_event("confirm_truncate", _params, socket) do
+    pending = socket.assigns.pending
+    ref = "uploads/#{pending.id}/#{Path.basename(pending.name)}"
+    {:ok, stored} = BlobStorage.put(ref, pending.content)
+
+    staged_item = %{
+      id: pending.id,
+      ref: stored,
+      name: pending.name,
+      size: byte_size(pending.content),
+      parse: DatasetParser.parse_string(pending.content)
+    }
+
+    {:noreply,
+     socket
+     |> update(:staged, &replace_staged(&1, staged_item))
+     |> assign(:pending, nil)
+     |> put_flash(:info, "Truncated #{pending.name} to the configured limits.")}
+  end
+
+  # Declining leaves the default reject behavior untouched: the original file
+  # stays staged with its parse errors for the user to fix and re-upload.
+  def handle_event("cancel_truncate", _params, socket) do
+    {:noreply, assign(socket, :pending, nil)}
+  end
+
+  # Writes a consumed upload to blob storage and returns its staged descriptor,
+  # preserving the pre-CSV-6 behavior: every file is staged with its parse
+  # result, whether or not it is within limits.
+  defp stage_record(%{content: content} = record) do
+    ref = "uploads/#{record.id}/#{Path.basename(record.name)}"
+    {:ok, stored} = BlobStorage.put(ref, content)
+
+    %{id: record.id, ref: stored, name: record.name, size: record.size, parse: record.parse}
+  end
+
+  # When a staged file's only problems are limit overflows, precompute the
+  # truncation and its summary so the UI can offer the opt-in auto-truncate
+  # pop-up. Returns nil for clean files or shape errors truncation cannot fix,
+  # leaving the default reject-and-report behavior in place.
+  defp pending_truncation(%{parse: {:error, errors}} = record) do
+    if DatasetParser.truncatable?(errors) do
+      {content, summary} = DatasetParser.truncate(record.content)
+      %{id: record.id, name: record.name, content: content, summary: summary}
+    end
+  end
+
+  defp pending_truncation(_record), do: nil
+
+  defp replace_staged(staged, %{id: target} = item) do
+    Enum.map(staged, fn
+      %{id: ^target} -> item
+      other -> other
+    end)
   end
 
   # Renders the parser outcome for a single staged file: a clean success state
@@ -197,6 +261,62 @@ defmodule DataSymphonyWeb.UploadLive do
         + {format_count(@hidden)} more not shown.
       </p>
     </div>
+    """
+  end
+
+  # Opt-in truncation confirmation (CSV-6). Shown only when an over-limit file's
+  # problems are all limit overflows; it summarizes exactly what will be dropped
+  # — using the configured caps as the single source of truth — before the user
+  # confirms. Cancelling (button, escape, or click-away) leaves the reject flow.
+  attr :pending, :map, required: true
+  attr :limits, :map, required: true
+
+  defp truncate_modal(assigns) do
+    ~H"""
+    <.modal id="truncate-modal" show on_cancel={JS.push("cancel_truncate")}>
+      <div class="ds-truncate" id="truncate-summary">
+        <h2 class="ds-truncate-title">Over the limits — auto-truncate {@pending.name}?</h2>
+        <p class="ds-truncate-lead">
+          This file exceeds the configured limits. Import it anyway by trimming it to
+          the caps below, or cancel to fix and re-upload it yourself.
+        </p>
+        <ul class="ds-truncate-list">
+          <li :if={@pending.summary.dropped_rows > 0}>
+            Drop {format_count(@pending.summary.dropped_rows)} row(s) beyond the {format_count(
+              @limits.max_row_count
+            )}-row cap.
+          </li>
+          <li :if={@pending.summary.dropped_columns > 0}>
+            Drop {format_count(@pending.summary.dropped_columns)} column(s) beyond the {format_count(
+              @limits.max_column_count
+            )}-column cap.
+          </li>
+          <li :if={@pending.summary.truncated_cells > 0}>
+            Shorten {format_count(@pending.summary.truncated_cells)} cell(s) longer than {format_bytes(
+              @limits.max_cell_length
+            )}.
+          </li>
+          <li>
+            Final size {format_bytes(@pending.summary.new_byte_size)} (was {format_bytes(
+              @pending.summary.original_byte_size
+            )}).
+          </li>
+        </ul>
+        <div class="ds-truncate-actions">
+          <button
+            type="button"
+            id="confirm-truncate"
+            class="ds-button ds-button--primary"
+            phx-click="confirm_truncate"
+          >
+            Truncate and import
+          </button>
+          <button type="button" id="cancel-truncate" class="ds-button" phx-click="cancel_truncate">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </.modal>
     """
   end
 
