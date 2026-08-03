@@ -18,32 +18,37 @@ defmodule DataSymphonyWeb.DatasetPreviewLive do
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
-    {:ok, load(socket, id)}
-  end
-
-  defp load(socket, id) do
     case fetch_dataset(id) do
       {:ok, dataset} ->
-        load_preview(socket, dataset)
+        {:ok, load_preview(socket, dataset)}
 
       {:error, :not_found} ->
-        assign(socket,
-          page_title: "Dataset not found",
-          dataset: nil,
-          headers: [],
-          rows: [],
-          error: :not_found
-        )
+        {:ok, load_empty(socket, "Dataset not found", "We couldn't find a dataset with that id.")}
+
+      {:error, :invalid_id} ->
+        {:ok, load_empty(socket, "Invalid dataset id", "That dataset id isn't a valid number.")}
     end
   end
 
-  # Guard the numeric id before it reaches the query: a non-integer path segment
-  # is a not-found preview, not a cast crash.
+  # Parse the id from the path, keeping "no such dataset" and "malformed id"
+  # distinct: a numeric id that has no row is a genuine not-found, while a
+  # non-numeric segment is a bad request rather than a missing dataset.
   defp fetch_dataset(id) do
     case Integer.parse(id) do
       {int, ""} -> Datasets.fetch(int)
-      _ -> {:error, :not_found}
+      _ -> {:error, :invalid_id}
     end
+  end
+
+  defp load_empty(socket, title, message) do
+    assign(socket,
+      page_title: title,
+      dataset: nil,
+      headers: [],
+      rows: [],
+      error: nil,
+      not_found_message: message
+    )
   end
 
   defp load_preview(socket, dataset) do
@@ -53,7 +58,9 @@ defmodule DataSymphonyWeb.DatasetPreviewLive do
         {:error, _reason} -> {[], :unreadable}
       end
 
-    assign(socket,
+    socket
+    |> maybe_flash_unreadable(error)
+    |> assign(
       page_title: "Preview · #{dataset_name(dataset)}",
       dataset: dataset,
       headers: dataset.column_headers || [],
@@ -62,15 +69,27 @@ defmodule DataSymphonyWeb.DatasetPreviewLive do
     )
   end
 
+  # Bubble the unreadable-blob sad path up as a flash, in addition to the inline
+  # message, so a failed streamed read is impossible to miss.
+  defp maybe_flash_unreadable(socket, :unreadable) do
+    put_flash(
+      socket,
+      :error,
+      "The dataset file could not be read. It may be missing or unreadable."
+    )
+  end
+
+  defp maybe_flash_unreadable(socket, _error), do: socket
+
   @impl true
   def render(%{dataset: nil} = assigns) do
     ~H"""
     <main class="ds-shell">
-      <.page_header eyebrow="Data Symphony · CSV" title="Dataset not found." />
+      <.page_header eyebrow="Data Symphony · CSV" title={@page_title} />
 
       <.panel id="not-found">
         <:title>Not found</:title>
-        <p class="ds-empty">We couldn't find a dataset with that id.</p>
+        <p class="ds-empty">{@not_found_message}</p>
       </.panel>
     </main>
     """

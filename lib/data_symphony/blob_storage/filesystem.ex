@@ -40,12 +40,12 @@ defmodule DataSymphony.BlobStorage.Filesystem do
 
   @impl true
   def stream(ref) when is_binary(ref) do
-    with {:ok, path} <- resolve(ref) do
-      if File.regular?(path) do
-        {:ok, File.stream!(path, [], :line)}
-      else
-        {:error, :not_found}
-      end
+    with {:ok, path} <- resolve(ref),
+         true <- File.regular?(path) do
+      {:ok, File.stream!(path, [], :line)}
+    else
+      false -> {:error, :not_found}
+      error -> error
     end
   end
 

@@ -75,13 +75,14 @@ defmodule DataSymphonyWeb.DatasetPreviewLiveTest do
   end
 
   describe "criterion 3: graceful handling when the blob is missing/unreadable" do
-    test "shows an inline error when the blob cannot be read", %{conn: conn} do
+    test "shows an inline error and flashes when the blob cannot be read", %{conn: conn} do
       dataset = create_dataset(blob?: false)
 
-      {:ok, view, _html} = live(conn, ~p"/datasets/#{dataset.id}")
+      {:ok, view, html} = live(conn, ~p"/datasets/#{dataset.id}")
 
       assert has_element?(view, "#preview-error")
       refute has_element?(view, "#preview-table")
+      assert html =~ "The dataset file could not be read."
     end
 
     test "renders a not-found state for an unknown id", %{conn: conn} do
@@ -89,14 +90,14 @@ defmodule DataSymphonyWeb.DatasetPreviewLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/datasets/#{dataset.id + 1}")
 
-      assert has_element?(view, "#not-found")
+      assert has_element?(view, "#not-found", "We couldn't find a dataset with that id.")
       refute has_element?(view, "#overview")
     end
 
-    test "renders a not-found state for a non-integer id", %{conn: conn} do
+    test "renders an invalid-id state for a non-integer id", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/datasets/not-an-id")
 
-      assert has_element?(view, "#not-found")
+      assert has_element?(view, "#not-found", "That dataset id isn't a valid number.")
     end
   end
 end
