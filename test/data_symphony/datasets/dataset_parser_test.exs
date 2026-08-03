@@ -5,6 +5,10 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
   1. Streams and validates row shape.
   2. Limits enforced during parsing.
   3. Returns aggregated, structured errors with row/column context.
+
+  Also guards the CSV-6 truncation engine (`truncate/1`, `truncatable?/1`,
+  `parse_string/1`), which reuses the same `Limits` caps as the single source of
+  truth so an over-limit file can be trimmed to those caps and re-validated.
   """
 
   use ExUnit.Case, async: false
@@ -171,6 +175,102 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
       lines = Stream.concat(["h\n", "a\n", "b\n"], lazy)
 
       assert DatasetParser.preview(lines, 2) == [["a"], ["b"]]
+    end
+  end
+
+  describe "CSV-6: truncatable?/1 classifies which errors truncation can fix" do
+    test "is true when every error is a limit overflow" do
+      put_limits(max_column_count: 1)
+      {:error, errors} = DatasetParser.parse(write_csv("a,b\n1,2\n"))
+
+      assert DatasetParser.truncatable?(errors)
+    end
+
+    test "is false when a shape error (ragged row) is present" do
+      {:error, errors} = DatasetParser.parse(write_csv("a,b\nx\n"))
+
+      refute DatasetParser.truncatable?(errors)
+    end
+
+    test "is false for an empty error list" do
+      refute DatasetParser.truncatable?([])
+    end
+  end
+
+  describe "CSV-6: truncate/1 rewrites a file to the configured caps" do
+    test "drops columns beyond max_column_count from the header and every row" do
+      put_limits(max_column_count: 2)
+
+      {content, summary} = DatasetParser.truncate("a,b,c\n1,2,3\n4,5,6\n")
+
+      assert content == "a,b\n1,2\n4,5\n"
+      assert summary.dropped_columns == 1
+      assert {:ok, attrs} = DatasetParser.parse_string(content)
+      assert attrs.column_count == 2
+      assert attrs.row_count == 2
+    end
+
+    test "drops data rows beyond max_row_count" do
+      put_limits(max_row_count: 1)
+
+      {content, summary} = DatasetParser.truncate("a,b\n1,2\n3,4\n")
+
+      assert content == "a,b\n1,2\n"
+      assert summary.dropped_rows == 1
+      assert {:ok, attrs} = DatasetParser.parse_string(content)
+      assert attrs.row_count == 1
+    end
+
+    test "shortens cells over max_cell_length without splitting a multibyte char" do
+      put_limits(max_cell_length: 3)
+
+      {content, summary} = DatasetParser.truncate("a,b\nééé,2\n")
+
+      assert summary.truncated_cells == 1
+      assert DatasetParser.preview(String.split(content, "\n"), 10) == [["é", "2"]]
+      assert String.valid?(content)
+      assert {:ok, _attrs} = DatasetParser.parse_string(content)
+    end
+
+    test "fits the byte cap by dropping whole trailing rows" do
+      put_limits(
+        max_byte_size: 10,
+        max_row_count: 100,
+        max_column_count: 10,
+        max_cell_length: 100
+      )
+
+      {content, summary} = DatasetParser.truncate("a,b\n1,2\n3,4\n5,6\n")
+
+      assert byte_size(content) <= 10
+      assert summary.dropped_rows == 2
+      assert {:ok, _attrs} = DatasetParser.parse_string(content)
+    end
+
+    test "re-quotes fields containing a comma when serializing" do
+      put_limits(max_column_count: 2)
+
+      {content, _summary} = DatasetParser.truncate(~s(a,b,c\n"x,y",2,3\n))
+
+      assert content == ~s(a,b\n"x,y",2\n)
+      assert DatasetParser.preview(String.split(content, "\n"), 10) == [["x,y", "2"]]
+    end
+
+    test "returns a zero summary for a within-limits file" do
+      {content, summary} = DatasetParser.truncate("a,b\n1,2\n")
+
+      assert content == "a,b\n1,2\n"
+      assert summary.dropped_rows == 0
+      assert summary.dropped_columns == 0
+      assert summary.truncated_cells == 0
+    end
+  end
+
+  describe "CSV-6: parse_string/1 validates in-memory content like parse/1" do
+    test "returns the same attrs as parsing the file on disk" do
+      contents = "name,age\nalice,30\nbob,40\n"
+
+      assert DatasetParser.parse_string(contents) == DatasetParser.parse(write_csv(contents))
     end
   end
 end
