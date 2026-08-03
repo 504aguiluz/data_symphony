@@ -51,6 +51,17 @@ defmodule DataSymphony.BlobStorage.S3 do
   end
 
   @impl true
+  def stream(ref) when is_binary(ref) do
+    # S3 has no partial-line read primitive, so the object is fetched once and
+    # then split lazily into lines; a caller taking only the first rows still
+    # walks a `String.splitter/3` stream rather than a fully materialized list.
+    case get(ref) do
+      {:ok, body} -> {:ok, String.splitter(body, "\n")}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @impl true
   def url(ref) when is_binary(ref) do
     config = config()
     encoded_path = encoded_path(config.bucket, ref)

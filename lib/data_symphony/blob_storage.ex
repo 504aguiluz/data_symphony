@@ -17,11 +17,12 @@ defmodule DataSymphony.BlobStorage do
 
   ## Behaviour
 
-  Adapters implement the three callbacks below. The API is intentionally
+  Adapters implement the four callbacks below. The API is intentionally
   minimal and reference-based:
 
     * `c:put/2` — store `contents` at `ref`, returning the stored `ref`.
     * `c:get/1` — read the bytes previously stored at `ref`.
+    * `c:stream/1` — read the blob at `ref` lazily, one line at a time.
     * `c:url/1` — resolve `ref` to a URL a client can fetch.
   """
 
@@ -45,6 +46,16 @@ defmodule DataSymphony.BlobStorage do
   @callback get(ref) :: {:ok, binary()} | {:error, term()}
 
   @doc """
+  Reads the blob stored at `ref` lazily as a stream of line binaries.
+
+  Returns `{:ok, stream}` — an `Enumerable` yielding one line per element, so a
+  caller can take just the first rows without loading the whole blob — or
+  `{:error, :not_found}` when no blob is stored at `ref`, or `{:error, reason}`
+  for other failures.
+  """
+  @callback stream(ref) :: {:ok, Enumerable.t()} | {:error, term()}
+
+  @doc """
   Resolves `ref` to a URL a client can fetch.
 
   Returns `{:ok, url}` or `{:error, reason}`.
@@ -60,6 +71,10 @@ defmodule DataSymphony.BlobStorage do
   @doc "See `c:get/1`. Delegates to the configured adapter."
   @spec get(ref) :: {:ok, binary()} | {:error, term()}
   def get(ref), do: adapter().get(ref)
+
+  @doc "See `c:stream/1`. Delegates to the configured adapter."
+  @spec stream(ref) :: {:ok, Enumerable.t()} | {:error, term()}
+  def stream(ref), do: adapter().stream(ref)
 
   @doc "See `c:url/1`. Delegates to the configured adapter."
   @spec url(ref) :: {:ok, String.t()} | {:error, term()}
