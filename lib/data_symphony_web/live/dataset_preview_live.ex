@@ -86,11 +86,7 @@ defmodule DataSymphonyWeb.DatasetPreviewLive do
     ~H"""
     <main class="ds-shell">
       <.page_header eyebrow="Data Symphony · CSV" title={@page_title} />
-
-      <.panel id="not-found">
-        <:title>Not found</:title>
-        <p class="ds-empty">{@not_found_message}</p>
-      </.panel>
+      <.dataset_not_found message={@not_found_message} />
     </main>
     """
   end
@@ -99,57 +95,9 @@ defmodule DataSymphonyWeb.DatasetPreviewLive do
     ~H"""
     <main class="ds-shell">
       <.page_header eyebrow="Data Symphony · CSV" title={dataset_name(@dataset)} />
-
-      <.panel id="overview">
-        <:title>Overview</:title>
-        <:meta>{@dataset.source_type}</:meta>
-        <.stat_list>
-          <.stat label="Rows" value={format_count(@dataset.row_count)} />
-          <.stat label="Columns" value={format_count(@dataset.column_count)} />
-          <.stat label="File size" value={format_bytes(@dataset.byte_size)} />
-        </.stat_list>
-        <ul id="headers" class="ds-header-list">
-          <li :for={header <- @headers} class="ds-stat-label">{header}</li>
-        </ul>
-      </.panel>
-
-      <.panel id="preview">
-        <:title>Row preview</:title>
-        <:meta>first {format_count(length(@rows))} row(s)</:meta>
-
-        <p :if={@error == :unreadable} id="preview-error" class="ds-error">
-          The dataset file could not be read. It may be missing or unreadable.
-        </p>
-
-        <p :if={@error == nil and @rows == []} id="preview-empty" class="ds-empty">
-          This dataset has no rows to preview.
-        </p>
-
-        <table :if={@rows != []} id="preview-table" class="ds-table">
-          <thead>
-            <tr>
-              <th :for={header <- @headers}>{header}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={{row, index} <- Enum.with_index(@rows)} id={"preview-row-#{index}"}>
-              <td :for={cell <- row}>{cell}</td>
-            </tr>
-          </tbody>
-        </table>
-      </.panel>
+      <.dataset_overview dataset={@dataset} headers={@headers} />
+      <.dataset_row_preview headers={@headers} rows={@rows} error={@error} />
     </main>
     """
-  end
-
-  defp dataset_name(%{source: %{original_filename: name}}) when is_binary(name), do: name
-  defp dataset_name(_dataset), do: "Dataset preview"
-
-  defp format_bytes(bytes) when bytes >= 1_048_576, do: "#{Float.round(bytes / 1_048_576, 1)} MB"
-  defp format_bytes(bytes) when bytes >= 1_024, do: "#{Float.round(bytes / 1_024, 1)} KB"
-  defp format_bytes(bytes), do: "#{bytes} B"
-
-  defp format_count(count) do
-    String.replace(Integer.to_string(count), ~r/\B(?=(\d{3})+(?!\d))/, ",")
   end
 end
