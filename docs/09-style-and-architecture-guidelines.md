@@ -86,6 +86,27 @@ Boundary rules:
   logic branches on them — never thread raw, unvalidated maps deep into a
   context.
 
+## LiveView & component structure
+
+LiveViews own **state and events**, not markup. Keep the LiveView module focused
+on `mount/3`, `handle_params/3`, `handle_event/3`, and the assigns that drive the
+page; push presentational markup into **function components**.
+
+- **Do not split `render/1` into a separate render module.** A parallel
+  `*HTML`/render module is the convention for *controllers*, not LiveViews, and a
+  LiveView that pattern-matches `render/1` on assigns would still need a thin
+  delegating clause — that is indirection, not separation.
+- **Reusable, presentational markup lives in
+  [`DataSymphonyWeb.UIComponents`](../lib/data_symphony_web/components/ui_components.ex)**
+  (or `CoreComponents` for generic primitives) as function components. The
+  LiveView's `render/1` composes them and stays a few lines long.
+- **Presentation-only formatting helpers** (byte/count formatting, display-name
+  fallbacks) belong next to the components that use them, not in the LiveView.
+- A LiveView's own `render/1` clauses stay in the LiveView; they should read as a
+  short composition of components, one clause per top-level page state.
+- Reach for a colocated `*.html.heex` template only when a page has a single
+  `render/1` with no assign-based clauses; prefer function components otherwise.
+
 ## Context module function patterns
 
 Context modules follow a predictable shape so any context reads the same way.

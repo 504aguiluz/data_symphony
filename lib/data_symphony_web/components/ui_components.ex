@@ -87,4 +87,88 @@ defmodule DataSymphonyWeb.UIComponents do
     </li>
     """
   end
+
+  @doc "Not-found panel for the dataset preview, given a user-facing message."
+  attr :message, :string, required: true
+
+  def dataset_not_found(assigns) do
+    ~H"""
+    <.panel id="not-found">
+      <:title>Not found</:title>
+      <p class="ds-empty">{@message}</p>
+    </.panel>
+    """
+  end
+
+  @doc "Overview panel: a dataset's source, counts, and column headers."
+  attr :dataset, :map, required: true
+  attr :headers, :list, required: true
+
+  def dataset_overview(assigns) do
+    ~H"""
+    <.panel id="overview">
+      <:title>Overview</:title>
+      <:meta>{@dataset.source_type}</:meta>
+      <.stat_list>
+        <.stat label="Rows" value={format_count(@dataset.row_count)} />
+        <.stat label="Columns" value={format_count(@dataset.column_count)} />
+        <.stat label="File size" value={format_bytes(@dataset.byte_size)} />
+      </.stat_list>
+      <ul id="headers" class="ds-header-list">
+        <li :for={header <- @headers} class="ds-stat-label">{header}</li>
+      </ul>
+    </.panel>
+    """
+  end
+
+  @doc """
+  Row-preview panel: the streamed sample rows, or the empty/unreadable states.
+
+  `error` is `:unreadable` when the blob could not be read, otherwise `nil`.
+  """
+  attr :headers, :list, required: true
+  attr :rows, :list, required: true
+  attr :error, :atom, default: nil
+
+  def dataset_row_preview(assigns) do
+    ~H"""
+    <.panel id="preview">
+      <:title>Row preview</:title>
+      <:meta>first {format_count(length(@rows))} row(s)</:meta>
+
+      <p :if={@error == :unreadable} id="preview-error" class="ds-error">
+        The dataset file could not be read. It may be missing or unreadable.
+      </p>
+
+      <p :if={@error == nil and @rows == []} id="preview-empty" class="ds-empty">
+        This dataset has no rows to preview.
+      </p>
+
+      <table :if={@rows != []} id="preview-table" class="ds-table">
+        <thead>
+          <tr>
+            <th :for={header <- @headers}>{header}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={{row, index} <- Enum.with_index(@rows)} id={"preview-row-#{index}"}>
+            <td :for={cell <- row}>{cell}</td>
+          </tr>
+        </tbody>
+      </table>
+    </.panel>
+    """
+  end
+
+  @doc "The dataset's display name, falling back when the source is unknown."
+  def dataset_name(%{source: %{original_filename: name}}) when is_binary(name), do: name
+  def dataset_name(_dataset), do: "Dataset preview"
+
+  defp format_bytes(bytes) when bytes >= 1_048_576, do: "#{Float.round(bytes / 1_048_576, 1)} MB"
+  defp format_bytes(bytes) when bytes >= 1_024, do: "#{Float.round(bytes / 1_024, 1)} KB"
+  defp format_bytes(bytes), do: "#{bytes} B"
+
+  defp format_count(count) do
+    String.replace(Integer.to_string(count), ~r/\B(?=(\d{3})+(?!\d))/, ",")
+  end
 end

@@ -42,6 +42,9 @@ defmodule DataSymphony.DatasetsBlobStorageTest do
     def get(_ref), do: {:ok, "name,score\nada,42\n"}
 
     @impl true
+    def stream(_ref), do: {:ok, ["name,score\n", "ada,42\n"]}
+
+    @impl true
     def url(_ref), do: {:error, :not_supported}
   end
 

@@ -40,6 +40,7 @@ defmodule DataSymphony.BlobStorageTest do
       callbacks = BlobStorage.behaviour_info(:callbacks)
       assert {:put, 2} in callbacks
       assert {:get, 1} in callbacks
+      assert {:stream, 1} in callbacks
       assert {:url, 1} in callbacks
     end
 
@@ -51,6 +52,7 @@ defmodule DataSymphony.BlobStorageTest do
 
       assert {:put, 2} in documented
       assert {:get, 1} in documented
+      assert {:stream, 1} in documented
       assert {:url, 1} in documented
     end
   end
@@ -63,6 +65,7 @@ defmodule DataSymphony.BlobStorageTest do
         assert BlobStorage in behaviours, "#{inspect(module)} must implement BlobStorage"
         assert function_exported?(module, :put, 2)
         assert function_exported?(module, :get, 1)
+        assert function_exported?(module, :stream, 1)
         assert function_exported?(module, :url, 1)
       end
     end
@@ -96,6 +99,9 @@ defmodule DataSymphony.BlobStorageTest do
     test "facade delegates to the configured adapter" do
       assert {:ok, "via/facade.txt"} = BlobStorage.put("via/facade.txt", "payload")
       assert {:ok, "payload"} = BlobStorage.get("via/facade.txt")
+
+      assert {:ok, stream} = BlobStorage.stream("via/facade.txt")
+      assert Enum.join(stream) == "payload"
     end
   end
 
@@ -107,6 +113,21 @@ defmodule DataSymphony.BlobStorageTest do
 
     test "get returns :not_found for an unknown reference" do
       assert {:error, :not_found} = Filesystem.get("missing.bin")
+    end
+
+    test "stream yields the stored bytes one line at a time" do
+      assert {:ok, "s/lines.csv"} = Filesystem.put("s/lines.csv", "a,b\n1,2\n3,4\n")
+
+      assert {:ok, stream} = Filesystem.stream("s/lines.csv")
+      assert Enum.to_list(stream) == ["a,b\n", "1,2\n", "3,4\n"]
+    end
+
+    test "stream returns :not_found for an unknown reference" do
+      assert {:error, :not_found} = Filesystem.stream("missing.csv")
+    end
+
+    test "stream rejects references that escape the root" do
+      assert {:error, :invalid_reference} = Filesystem.stream("../escape.csv")
     end
 
     test "url returns a file:// URL under the configured root", %{root: root} do

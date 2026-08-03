@@ -20,6 +20,7 @@ defmodule DataSymphonyWeb.Router do
     pipe_through :browser
 
     live "/", UploadLive, :index
+    live "/datasets/:id", DatasetPreviewLive, :show
   end
 
   # Other scopes may use custom stacks.

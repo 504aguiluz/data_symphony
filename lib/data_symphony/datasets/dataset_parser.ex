@@ -63,6 +63,27 @@ defmodule DataSymphony.Datasets.DatasetParser do
     finalize(reduced)
   end
 
+  @doc """
+  Reads the first `limit` data rows from a stream of raw CSV `lines`.
+
+  Reuses the same blank-line handling and quote-aware field splitting as
+  `parse/1`, so a preview mirrors how the file was validated. The first
+  non-blank line is the header and is dropped; up to `limit` subsequent
+  non-blank lines are returned, each split into a list of field strings.
+
+  Consumption is lazy: only enough lines to satisfy `limit` are pulled from
+  `lines`, so previewing a large file never materializes the whole thing.
+  """
+  @spec preview(Enumerable.t(), non_neg_integer()) :: [[String.t()]]
+  def preview(lines, limit) when is_integer(limit) and limit >= 0 do
+    lines
+    |> Stream.map(&strip_eol/1)
+    |> Stream.reject(&(String.trim(&1) == ""))
+    |> Stream.drop(1)
+    |> Stream.map(&split_fields/1)
+    |> Enum.take(limit)
+  end
+
   defp initial_acc do
     %{
       limits: Limits.all(),

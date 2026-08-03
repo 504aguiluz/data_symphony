@@ -9,6 +9,7 @@ defmodule DataSymphony.DatasetsTest do
 
   use DataSymphony.DataCase, async: true
 
+  alias DataSymphony.BlobStorage
   alias DataSymphony.Datasets
   alias DataSymphony.Datasets.{CSVSource, Dataset}
 
@@ -87,8 +88,46 @@ defmodule DataSymphony.DatasetsTest do
     end
   end
 
+  describe "preview/2 streams rows from blob storage" do
+    setup do
+      contents = "name,score\nada,42\ngrace,99\n"
+      ref = "datasets/preview-#{System.unique_integer([:positive])}/original.csv"
+      {:ok, ^ref} = BlobStorage.put(ref, contents)
+
+      {:ok, dataset} =
+        Datasets.create(%{
+          @valid_attrs
+          | column_headers: ["name", "score"],
+            row_count: 2,
+            column_count: 2,
+            byte_size: byte_size(contents),
+            original_blob_ref: ref
+        })
+
+      %{dataset: dataset}
+    end
+
+    test "returns the first data rows split into fields", %{dataset: dataset} do
+      assert {:ok, rows} = Datasets.preview(dataset)
+      assert rows == [["ada", "42"], ["grace", "99"]]
+    end
+
+    test "honors an explicit :limit", %{dataset: dataset} do
+      assert {:ok, [["ada", "42"]]} = Datasets.preview(dataset, limit: 1)
+    end
+
+    test "returns {:error, :not_found} when the blob is missing" do
+      ref = "datasets/absent-#{System.unique_integer([:positive])}/original.csv"
+      {:ok, dataset} = Datasets.create(%{@valid_attrs | original_blob_ref: ref})
+
+      assert {:error, :not_found} = Datasets.preview(dataset)
+    end
+  end
+
   describe "criterion 3: the context is the persistence boundary" do
     test "the context exposes the dataset persistence functions" do
+      Code.ensure_loaded!(Datasets)
+
       for {fun, arity} <- [create: 1, get: 1, get!: 1, fetch: 1, list_recent: 0, list_recent: 1] do
         assert function_exported?(Datasets, fun, arity),
                "expected Datasets.#{fun}/#{arity} to be the persistence entry point"
