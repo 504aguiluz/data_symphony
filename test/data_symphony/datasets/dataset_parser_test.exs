@@ -140,4 +140,37 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
       assert error.type == :empty_file
     end
   end
+
+  describe "preview/2 streams the first N data rows" do
+    test "drops the header and returns rows split into fields" do
+      lines = ["name,age\n", "alice,30\n", "bob,40\n"]
+
+      assert DatasetParser.preview(lines, 10) == [["alice", "30"], ["bob", "40"]]
+    end
+
+    test "caps the result at the requested limit" do
+      lines = ["h\n", "a\n", "b\n", "c\n"]
+
+      assert DatasetParser.preview(lines, 2) == [["a"], ["b"]]
+    end
+
+    test "skips blank lines, including a leading one" do
+      lines = ["\n", "name,age\n", "alice,30\n", "\n", "bob,40\n"]
+
+      assert DatasetParser.preview(lines, 10) == [["alice", "30"], ["bob", "40"]]
+    end
+
+    test "honors quoted fields so embedded commas stay in one cell" do
+      lines = ["name,note\n", ~s("alice","hi, there"\n)]
+
+      assert DatasetParser.preview(lines, 10) == [["alice", "hi, there"]]
+    end
+
+    test "pulls only enough lines to satisfy the limit" do
+      lazy = Stream.map([:boom], fn _ -> raise "consumed past the limit" end)
+      lines = Stream.concat(["h\n", "a\n", "b\n"], lazy)
+
+      assert DatasetParser.preview(lines, 2) == [["a"], ["b"]]
+    end
+  end
 end

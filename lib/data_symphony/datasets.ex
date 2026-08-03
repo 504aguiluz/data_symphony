@@ -16,11 +16,16 @@ defmodule DataSymphony.Datasets do
 
   alias DataSymphony.BlobStorage
   alias DataSymphony.Datasets.Dataset
+  alias DataSymphony.Datasets.DatasetParser
   alias DataSymphony.Repo
 
   # Default number of datasets returned by `list_recent/1` when the caller does
   # not specify a limit. Callers can override or lift the cap via `:limit`.
   @default_recent_limit 20
+
+  # Default number of data rows returned by `preview/2`. Callers can override
+  # via `:limit`.
+  @default_preview_rows 20
 
   @doc """
   Builds a dataset queryable from options, delegating shaping to the schema.
@@ -85,6 +90,33 @@ defmodule DataSymphony.Datasets do
     [sort: [desc: :inserted_at, desc: :id], limit: limit]
     |> query()
     |> Repo.all()
+  end
+
+  @doc """
+  Reads a preview of a dataset's rows, streamed from blob storage.
+
+  Streams the raw CSV at `dataset.original_blob_ref` and returns the first
+  `:limit` data rows (default `#{@default_preview_rows}`) as lists of field
+  strings, reusing `DatasetParser` so the preview matches how the file was
+  parsed. Only enough of the blob to satisfy the limit is read.
+
+  Returns `{:error, :not_found}` when the blob is missing and `{:error, reason}`
+  when it is otherwise unreadable, so callers can degrade gracefully rather than
+  crash. Headers and counts come from the dataset row itself and need no read.
+
+  Options:
+
+    * `:limit` — maximum number of data rows to return (defaults to
+      `#{@default_preview_rows}`).
+  """
+  @spec preview(Dataset.t(), keyword()) :: {:ok, [[String.t()]]} | {:error, term()}
+  def preview(%Dataset{} = dataset, opts \\ []) do
+    limit = Keyword.get(opts, :limit, @default_preview_rows)
+
+    case BlobStorage.stream(dataset.original_blob_ref) do
+      {:ok, lines} -> {:ok, DatasetParser.preview(lines, limit)}
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   @doc """
