@@ -20,21 +20,17 @@ defmodule DataSymphonyWeb.UploadLive do
   alias DataSymphony.Datasets.DatasetParser
   alias DataSymphony.Datasets.Limits
 
-  # Cap on how many individual parse errors are listed per file; the remainder
-  # is summarized as a count so a badly formatted upload cannot flood the UI.
-  @max_displayed_errors 10
-
   @impl true
   def mount(_params, _session, socket) do
     limits = Limits.all()
 
     {:ok,
      socket
-     |> assign(page_title: "Upload CSV", limits: limits, staged: [])
+     |> assign(page_title: "Upload CSV", limits: limits, staged: [], pending: nil)
      |> allow_upload(:dataset,
        accept: [".csv", "text/csv"],
        max_entries: 1,
-       max_file_size: limits.max_byte_size
+       max_file_size: limits.max_upload_size
      )}
   end
 
@@ -53,7 +49,7 @@ defmodule DataSymphonyWeb.UploadLive do
             id="dataset-dropzone"
             upload={@uploads.dataset}
             prompt="Drag & drop a CSV here, or click to choose a file"
-            hint={"Accepts .csv — up to #{format_bytes(@limits.max_byte_size)}"}
+            hint={"Accepts .csv — up to #{format_bytes(@limits.max_byte_size)}; larger files (to #{format_bytes(@limits.max_upload_size)}) can be auto-truncated"}
           />
 
           <p :for={err <- upload_errors(@uploads.dataset)} class="ds-error">
@@ -120,6 +116,8 @@ defmodule DataSymphonyWeb.UploadLive do
           </li>
         </ul>
       </.panel>
+
+      <.truncate_modal :if={@pending} pending={@pending} limits={@limits} />
     </main>
     """
   end
@@ -132,82 +130,112 @@ defmodule DataSymphonyWeb.UploadLive do
   end
 
   def handle_event("stage", _params, socket) do
-    staged =
-      consume_uploaded_entries(socket, :dataset, fn %{path: path}, entry ->
-        token = Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false)
-        ref = "uploads/#{token}/#{Path.basename(entry.client_name)}"
-        {:ok, stored} = BlobStorage.put(ref, File.read!(path))
+    case oversized_entries(socket) do
+      [] -> stage_entries(socket)
+      oversized -> {:noreply, reject_oversized(socket, oversized)}
+    end
+  end
 
+  # Opt-in truncation: rewrite the over-limit file to the configured
+  # caps, then replace its errored staged entry with the now-clean result.
+  def handle_event("confirm_truncate", _params, %{assigns: %{pending: nil}} = socket) do
+    {:noreply, socket}
+  end
+
+  def handle_event("confirm_truncate", _params, socket) do
+    pending = socket.assigns.pending
+    ref = "uploads/#{pending.id}/#{Path.basename(pending.name)}"
+    {:ok, stored} = BlobStorage.put(ref, pending.content)
+
+    staged_item = %{
+      id: pending.id,
+      ref: stored,
+      name: pending.name,
+      size: byte_size(pending.content),
+      parse: DatasetParser.parse_string(pending.content)
+    }
+
+    {:noreply,
+     socket
+     |> update(:staged, &replace_staged(&1, staged_item))
+     |> assign(:pending, nil)
+     |> put_flash(:info, "Truncated #{pending.name} to the configured limits.")}
+  end
+
+  # Declining leaves the default reject behavior untouched: the original file
+  # stays staged with its parse errors for the user to fix and re-upload.
+  def handle_event("cancel_truncate", _params, socket) do
+    {:noreply, assign(socket, :pending, nil)}
+  end
+
+  defp stage_entries(socket) do
+    records =
+      consume_uploaded_entries(socket, :dataset, fn %{path: path}, entry ->
         {:ok,
          %{
-           id: token,
-           ref: stored,
+           id: Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false),
            name: entry.client_name,
            size: entry.client_size,
+           content: File.read!(path),
            parse: DatasetParser.parse(path)
          }}
       end)
 
+    staged = Enum.map(records, &stage_record/1)
+    pending = Enum.find_value(records, &pending_truncation/1)
+
     {:noreply,
      socket
      |> update(:staged, &(staged ++ &1))
+     |> assign(:pending, pending)
      |> put_flash(:info, "Staged #{length(staged)} file(s) for parsing.")}
   end
 
-  # Renders the parser outcome for a single staged file: a clean success state
-  # with the measured shape, or the aggregated errors with row/column context.
-  # The error list is capped at `@max_displayed_errors`; the remainder is shown
-  # as a count so a badly formatted file cannot flood the page.
-  attr :id, :string, required: true
-  attr :parse, :any, required: true
-
-  defp parse_report(%{parse: {:ok, attrs}} = assigns) do
-    assigns = assign(assigns, :attrs, attrs)
-
-    ~H"""
-    <div class="ds-parse ds-parse--ok" id={"parse-#{@id}"}>
-      <p class="ds-parse-status">No errors — ready to import.</p>
-      <p class="ds-file-meta">
-        {format_count(@attrs.row_count)} rows · {@attrs.column_count} columns · {format_bytes(
-          @attrs.byte_size
-        )}
-      </p>
-    </div>
-    """
+  # Server-side enforcement of the hard upload ceiling. `allow_upload`'s
+  # `max_file_size` guards this in the browser, but a non-JS client could bypass
+  # it, so oversized entries are rejected here before any file is read into
+  # memory. Files between `max_byte_size` and `max_upload_size` are allowed
+  # through and offered auto-truncation instead.
+  defp oversized_entries(socket) do
+    ceiling = socket.assigns.limits.max_upload_size
+    Enum.filter(socket.assigns.uploads.dataset.entries, &(&1.client_size > ceiling))
   end
 
-  defp parse_report(%{parse: {:error, errors}} = assigns) do
-    total = length(errors)
-    shown = Enum.take(errors, @max_displayed_errors)
-    hidden = total - length(shown)
-    assigns = assign(assigns, shown: shown, total: total, hidden: hidden)
-
-    ~H"""
-    <div class="ds-parse ds-parse--error" id={"parse-#{@id}"}>
-      <p class="ds-parse-status">
-        {@total} {ngettext_error(@total)} found — fix and re-upload.
-      </p>
-      <ul class="ds-parse-errors">
-        <li :for={error <- @shown} class="ds-error">
-          <span :if={location(error) != nil} class="ds-parse-loc">{location(error)}</span>
-          {error.message}
-        </li>
-      </ul>
-      <p :if={@hidden > 0} class="ds-file-meta">
-        + {format_count(@hidden)} more not shown.
-      </p>
-    </div>
-    """
+  defp reject_oversized(socket, entries) do
+    ceiling = socket.assigns.limits.max_upload_size
+    socket = Enum.reduce(entries, socket, &cancel_upload(&2, :dataset, &1.ref))
+    put_flash(socket, :error, "File exceeds the maximum upload size of #{format_bytes(ceiling)}.")
   end
 
-  # Human-readable row/column prefix for a parse error, or nil when the error
-  # is file-level (e.g. an empty file or a byte-size overflow).
-  defp location(%{row: nil, column: _}), do: nil
-  defp location(%{row: row, column: nil}), do: "Row #{row}:"
-  defp location(%{row: row, column: column}), do: "Row #{row}, Col #{column}:"
+  # Writes a consumed upload to blob storage and returns its staged descriptor,
+  # preserving the pre-truncation behavior: every file is staged with its parse
+  # result, whether or not it is within limits.
+  defp stage_record(%{content: content} = record) do
+    ref = "uploads/#{record.id}/#{Path.basename(record.name)}"
+    {:ok, stored} = BlobStorage.put(ref, content)
 
-  defp ngettext_error(1), do: "error"
-  defp ngettext_error(_), do: "errors"
+    %{id: record.id, ref: stored, name: record.name, size: record.size, parse: record.parse}
+  end
+
+  # When a staged file's only problems are limit overflows, precompute the
+  # truncation and its summary so the UI can offer the opt-in auto-truncate
+  # pop-up. Returns nil for clean files or shape errors truncation cannot fix,
+  # leaving the default reject-and-report behavior in place.
+  defp pending_truncation(%{parse: {:error, errors}} = record) do
+    if DatasetParser.truncatable?(errors) do
+      {content, summary} = DatasetParser.truncate(record.content)
+      %{id: record.id, name: record.name, content: content, summary: summary}
+    end
+  end
+
+  defp pending_truncation(_record), do: nil
+
+  defp replace_staged(staged, %{id: target} = item) do
+    Enum.map(staged, fn
+      %{id: ^target} -> item
+      other -> other
+    end)
+  end
 
   defp format_bytes(bytes) when bytes >= 1_048_576, do: "#{Float.round(bytes / 1_048_576, 1)} MB"
   defp format_bytes(bytes) when bytes >= 1_024, do: "#{Float.round(bytes / 1_024, 1)} KB"
@@ -217,7 +245,10 @@ defmodule DataSymphonyWeb.UploadLive do
     String.replace(Integer.to_string(count), ~r/\B(?=(\d{3})+(?!\d))/, ",")
   end
 
-  defp error_to_string(:too_large), do: "File exceeds the maximum size limit."
+  defp error_to_string(:too_large) do
+    "File exceeds the maximum upload size of #{format_bytes(Limits.max_upload_size())}."
+  end
+
   defp error_to_string(:too_many_files), do: "Only one file can be uploaded at a time."
   defp error_to_string(:not_accepted), do: "Only .csv files are accepted."
   defp error_to_string(_other), do: "This file could not be accepted."

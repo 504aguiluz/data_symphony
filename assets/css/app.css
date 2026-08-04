@@ -307,3 +307,40 @@
   color: var(--ds-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Auto-truncate confirmation pop-up. Rendered inside the light core
+   modal, so it uses dark ink rather than the app shell's light-on-dark text. */
+.ds-truncate {
+  display: grid;
+  gap: 12px;
+  color: #0e1420;
+}
+
+.ds-truncate-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.ds-truncate-lead {
+  margin: 0;
+  color: #46586b;
+  font-size: 0.9rem;
+}
+
+.ds-truncate-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+}
+
+.ds-truncate-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.ds-truncate-actions .ds-button--primary {
+  width: auto;
+  margin-top: 0;
+}
