@@ -6,7 +6,7 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
   2. Limits enforced during parsing.
   3. Returns aggregated, structured errors with row/column context.
 
-  Also guards the CSV-6 truncation engine (`truncate/1`, `truncatable?/1`,
+  Also guards the truncation engine (`truncate/1`, `truncatable?/1`,
   `parse_string/1`), which reuses the same `Limits` caps as the single source of
   truth so an over-limit file can be trimmed to those caps and re-validated.
   """
@@ -178,7 +178,7 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
     end
   end
 
-  describe "CSV-6: truncatable?/1 classifies which errors truncation can fix" do
+  describe "truncatable?/1 classifies which errors truncation can fix" do
     test "is true when every error is a limit overflow" do
       put_limits(max_column_count: 1)
       {:error, errors} = DatasetParser.parse(write_csv("a,b\n1,2\n"))
@@ -197,7 +197,7 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
     end
   end
 
-  describe "CSV-6: truncate/1 rewrites a file to the configured caps" do
+  describe "truncate/1 rewrites a file to the configured caps" do
     test "drops columns beyond max_column_count from the header and every row" do
       put_limits(max_column_count: 2)
 
@@ -266,7 +266,7 @@ defmodule DataSymphony.Datasets.DatasetParserTest do
     end
   end
 
-  describe "CSV-6: parse_string/1 validates in-memory content like parse/1" do
+  describe "parse_string/1 validates in-memory content like parse/1" do
     test "returns the same attrs as parsing the file on disk" do
       contents = "name,age\nalice,30\nbob,40\n"
 

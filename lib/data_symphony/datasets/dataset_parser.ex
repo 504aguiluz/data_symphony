@@ -15,8 +15,7 @@ defmodule DataSymphony.Datasets.DatasetParser do
 
   For an over-limit file, `truncate/1` rewrites the CSV to the same
   `DataSymphony.Datasets.Limits` caps `parse/1` enforces — the single source of
-  truth — so the upload UI can offer an opt-in auto-truncate-and-ingest flow
-  (CSV-6) instead of only rejecting. `parse_string/1` validates the rewritten
+  truth — so the upload UI can offer an opt-in auto-truncate-and-ingest flow instead of only rejecting. `parse_string/1` validates the rewritten
   file in memory with the exact semantics of `parse/1`.
 
   Blank lines (including a leading blank line before the header) are skipped
@@ -66,7 +65,7 @@ defmodule DataSymphony.Datasets.DatasetParser do
         }
 
   # Error types that represent a limit overflow and can therefore be resolved by
-  # truncating the file to the configured caps (CSV-6). Shape problems such as
+  # truncating the file to the configured caps. Shape problems such as
   # `:ragged_row` and `:empty_file` are excluded — truncation cannot fix them.
   @truncatable_error_types [
     :byte_size_exceeded,
@@ -113,7 +112,7 @@ defmodule DataSymphony.Datasets.DatasetParser do
 
   @doc """
   Rewrites `content` so it satisfies every `DataSymphony.Datasets.Limits` cap,
-  using those caps as the single source of truth (CSV-6).
+  using those caps as the single source of truth.
 
   Columns beyond `max_column_count` are dropped, data rows beyond `max_row_count`
   are dropped, any cell longer than `max_cell_length` bytes is shortened on a

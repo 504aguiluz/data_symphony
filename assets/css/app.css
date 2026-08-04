@@ -308,7 +308,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Auto-truncate confirmation pop-up (CSV-6). Rendered inside the light core
+/* Auto-truncate confirmation pop-up. Rendered inside the light core
    modal, so it uses dark ink rather than the app shell's light-on-dark text. */
 .ds-truncate {
   display: grid;

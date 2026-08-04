@@ -1,6 +1,6 @@
 defmodule DataSymphonyWeb.UploadLiveTruncationTest do
   @moduledoc """
-  Guards CSV-6: offer automatic CSV truncation to configured limits before
+  Guards: offer automatic CSV truncation to configured limits before
   ingestion.
 
   1. An over-limit upload offers an auto-limit-to-cap pop-up, not just a reject.
