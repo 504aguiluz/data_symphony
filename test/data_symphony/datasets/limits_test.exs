@@ -19,6 +19,7 @@ defmodule DataSymphony.Datasets.LimitsTest do
   # Mirrors the defaults in config/config.exs and docs/03-domain-model.md.
   @defaults %{
     max_byte_size: 10_485_760,
+    max_upload_size: 104_857_600,
     max_row_count: 10_000,
     max_column_count: 64,
     max_cell_length: 1_024
@@ -58,6 +59,7 @@ defmodule DataSymphony.Datasets.LimitsTest do
 
     test "each limit has a dedicated accessor" do
       assert Limits.max_byte_size() == @defaults.max_byte_size
+      assert Limits.max_upload_size() == @defaults.max_upload_size
       assert Limits.max_row_count() == @defaults.max_row_count
       assert Limits.max_column_count() == @defaults.max_column_count
       assert Limits.max_cell_length() == @defaults.max_cell_length
@@ -81,6 +83,13 @@ defmodule DataSymphony.Datasets.LimitsTest do
       assert Limits.all().max_row_count == 5
       # Untouched keys keep their defaults.
       assert Limits.max_byte_size() == @defaults.max_byte_size
+    end
+
+    test "max_upload_size honours a runtime override" do
+      put_limits(max_upload_size: 5_000)
+
+      assert Limits.max_upload_size() == 5_000
+      assert Limits.all().max_upload_size == 5_000
     end
   end
 

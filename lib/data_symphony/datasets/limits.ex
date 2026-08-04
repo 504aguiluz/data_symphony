@@ -12,8 +12,14 @@ defmodule DataSymphony.Datasets.Limits do
   values staying the single source of truth for that truncation. See
   https://github.com/nola-connection/data_symphony/issues/65.
 
+  `max_upload_size` is a separate hard ceiling: a file between `max_byte_size`
+  and `max_upload_size` is offered auto-truncation, while a file larger than
+  `max_upload_size` is rejected outright so the server never reads an
+  arbitrarily large upload into memory.
+
       config :data_symphony, DataSymphony.Datasets.Limits,
         max_byte_size: 10_485_760,
+        max_upload_size: 104_857_600,
         max_row_count: 10_000,
         max_column_count: 64,
         max_cell_length: 1_024
@@ -23,6 +29,7 @@ defmodule DataSymphony.Datasets.Limits do
 
   @type t :: %{
           max_byte_size: pos_integer(),
+          max_upload_size: pos_integer(),
           max_row_count: pos_integer(),
           max_column_count: pos_integer(),
           max_cell_length: pos_integer()
@@ -30,6 +37,7 @@ defmodule DataSymphony.Datasets.Limits do
 
   @defaults [
     max_byte_size: 10_485_760,
+    max_upload_size: 104_857_600,
     max_row_count: 10_000,
     max_column_count: 64,
     max_cell_length: 1_024
@@ -41,9 +49,13 @@ defmodule DataSymphony.Datasets.Limits do
     Map.new(@defaults, fn {key, default} -> {key, get(key, default)} end)
   end
 
-  @doc "Maximum accepted upload size, in bytes."
+  @doc "Maximum size, in bytes, of a dataset ingested without truncation."
   @spec max_byte_size() :: pos_integer()
   def max_byte_size, do: get(:max_byte_size, @defaults[:max_byte_size])
+
+  @doc "Hard ceiling, in bytes, above which an upload is rejected outright."
+  @spec max_upload_size() :: pos_integer()
+  def max_upload_size, do: get(:max_upload_size, @defaults[:max_upload_size])
 
   @doc "Maximum number of data rows in an accepted dataset."
   @spec max_row_count() :: pos_integer()

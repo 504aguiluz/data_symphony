@@ -107,6 +107,33 @@ defmodule DataSymphonyWeb.UploadLiveTruncationTest do
     end
   end
 
+  describe "the upload ceiling gates the truncation zone" do
+    test "a file over max_byte_size but under max_upload_size offers truncation", %{conn: conn} do
+      # A byte-size overflow that stays under the hard ceiling is the truncation
+      # zone: it passes preflight and surfaces the modal instead of being rejected.
+      put_limits(max_byte_size: 8, max_upload_size: 104_857_600)
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      stage(view, "big.csv", "a,b\nhello,world\n")
+
+      assert has_element?(view, "#truncate-modal")
+      assert has_element?(view, "#confirm-truncate")
+    end
+
+    test "a file over max_upload_size is rejected outright", %{conn: conn} do
+      # A file above the hard ceiling is rejected at preflight, never reaching
+      # the truncation flow.
+      put_limits(max_upload_size: 8)
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      entry = %{name: "huge.csv", content: "a,b\nhello,world\n", type: "text/csv"}
+      file = file_input(view, "#upload-form", :dataset, [entry])
+
+      assert {:error, [[_ref, :too_large]]} = render_upload(file, "huge.csv")
+      refute has_element?(view, "#truncate-modal")
+    end
+  end
+
   describe "criterion 4: declining leaves the reject behavior unchanged" do
     test "cancelling closes the modal and keeps the errored original staged", %{conn: conn} do
       put_limits(max_column_count: 2)

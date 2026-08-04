@@ -20,8 +20,12 @@ config :data_symphony, DataSymphony.BlobStorage, adapter: DataSymphony.BlobStora
 # offering to auto-truncate a file to these caps and ingest it instead, with the
 # caps below staying the single source of truth for that truncation. See
 # https://github.com/nola-connection/data_symphony/issues/65.
+#
+# max_upload_size is a hard ceiling: files between max_byte_size and it are
+# offered auto-truncation; files larger than it are rejected outright.
 config :data_symphony, DataSymphony.Datasets.Limits,
   max_byte_size: 10_485_760,
+  max_upload_size: 104_857_600,
   max_row_count: 10_000,
   max_column_count: 64,
   max_cell_length: 1_024

@@ -138,6 +138,7 @@ not in the database. Defaults:
 | Knob                       | Default  |
 | -------------------------- | -------- |
 | `max_byte_size`            | 10 MB    |
+| `max_upload_size`          | 100 MB   |
 | `max_row_count`            | 10,000   |
 | `max_column_count`         | 64       |
 | `max_cell_length`          | 1 KB     |
@@ -148,10 +149,20 @@ not in the database. Defaults:
 stored on the `Dataset` row for diagnostics — these are *measurements*, not
 the limits themselves.
 
-An over-limit upload is rejected today. [CSV-6](https://github.com/nola-connection/data_symphony/issues/65)
-will add an opt-in flow that offers to auto-truncate a file to these caps and
-ingest it instead; the caps above remain the single source of truth for that
-truncation.
+Uploads are gated by three tiers, keyed on `max_byte_size` (the truncation
+cap) and `max_upload_size` (a hard safety ceiling):
+
+- **≤ `max_byte_size`** — ingested directly.
+- **`max_byte_size` < size ≤ `max_upload_size`** — an opt-in pop-up offers to
+  auto-truncate the file to the caps above (`max_row_count`,
+  `max_column_count`, `max_cell_length`, `max_byte_size`) and ingest it
+  instead; those caps remain the single source of truth for that truncation.
+- **> `max_upload_size`** — rejected outright, enforced both client-side (the
+  upload preflight) and server-side (before the file is read into memory), so
+  the server never loads an arbitrarily large upload. Declining truncation
+  leaves the default reject-with-errors behavior unchanged.
+
+See [issue #65](https://github.com/nola-connection/data_symphony/issues/65).
 
 ## Entity relationships
 

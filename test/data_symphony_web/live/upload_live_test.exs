@@ -54,13 +54,15 @@ defmodule DataSymphonyWeb.UploadLiveTest do
       assert html =~ Integer.to_string(limits.max_column_count)
     end
 
-    test "the configured byte limit drives allow_upload", %{conn: conn} do
+    test "the upload ceiling drives allow_upload preflight", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
+      # A file over max_byte_size but under the max_upload_size ceiling is
+      # accepted at preflight so it can be offered auto-truncation server-side.
       oversize = String.duplicate("x", Limits.max_byte_size() + 1)
       file = select_csv(view, "big.csv", oversize)
 
-      assert {:error, [[_ref, :too_large]]} = render_upload(file, "big.csv")
+      assert render_upload(file, "big.csv") =~ "big.csv"
     end
   end
 

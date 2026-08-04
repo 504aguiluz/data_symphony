@@ -30,7 +30,7 @@ defmodule DataSymphonyWeb.UploadLive do
      |> allow_upload(:dataset,
        accept: [".csv", "text/csv"],
        max_entries: 1,
-       max_file_size: limits.max_byte_size
+       max_file_size: limits.max_upload_size
      )}
   end
 
@@ -49,7 +49,7 @@ defmodule DataSymphonyWeb.UploadLive do
             id="dataset-dropzone"
             upload={@uploads.dataset}
             prompt="Drag & drop a CSV here, or click to choose a file"
-            hint={"Accepts .csv — up to #{format_bytes(@limits.max_byte_size)}"}
+            hint={"Accepts .csv — up to #{format_bytes(@limits.max_byte_size)}; larger files (to #{format_bytes(@limits.max_upload_size)}) can be auto-truncated"}
           />
 
           <p :for={err <- upload_errors(@uploads.dataset)} class="ds-error">
@@ -130,26 +130,10 @@ defmodule DataSymphonyWeb.UploadLive do
   end
 
   def handle_event("stage", _params, socket) do
-    records =
-      consume_uploaded_entries(socket, :dataset, fn %{path: path}, entry ->
-        {:ok,
-         %{
-           id: Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false),
-           name: entry.client_name,
-           size: entry.client_size,
-           content: File.read!(path),
-           parse: DatasetParser.parse(path)
-         }}
-      end)
-
-    staged = Enum.map(records, &stage_record/1)
-    pending = Enum.find_value(records, &pending_truncation/1)
-
-    {:noreply,
-     socket
-     |> update(:staged, &(staged ++ &1))
-     |> assign(:pending, pending)
-     |> put_flash(:info, "Staged #{length(staged)} file(s) for parsing.")}
+    case oversized_entries(socket) do
+      [] -> stage_entries(socket)
+      oversized -> {:noreply, reject_oversized(socket, oversized)}
+    end
   end
 
   # Opt-in truncation: rewrite the over-limit file to the configured
@@ -182,6 +166,45 @@ defmodule DataSymphonyWeb.UploadLive do
   # stays staged with its parse errors for the user to fix and re-upload.
   def handle_event("cancel_truncate", _params, socket) do
     {:noreply, assign(socket, :pending, nil)}
+  end
+
+  defp stage_entries(socket) do
+    records =
+      consume_uploaded_entries(socket, :dataset, fn %{path: path}, entry ->
+        {:ok,
+         %{
+           id: Base.url_encode64(:crypto.strong_rand_bytes(8), padding: false),
+           name: entry.client_name,
+           size: entry.client_size,
+           content: File.read!(path),
+           parse: DatasetParser.parse(path)
+         }}
+      end)
+
+    staged = Enum.map(records, &stage_record/1)
+    pending = Enum.find_value(records, &pending_truncation/1)
+
+    {:noreply,
+     socket
+     |> update(:staged, &(staged ++ &1))
+     |> assign(:pending, pending)
+     |> put_flash(:info, "Staged #{length(staged)} file(s) for parsing.")}
+  end
+
+  # Server-side enforcement of the hard upload ceiling. `allow_upload`'s
+  # `max_file_size` guards this in the browser, but a non-JS client could bypass
+  # it, so oversized entries are rejected here before any file is read into
+  # memory. Files between `max_byte_size` and `max_upload_size` are allowed
+  # through and offered auto-truncation instead.
+  defp oversized_entries(socket) do
+    ceiling = socket.assigns.limits.max_upload_size
+    Enum.filter(socket.assigns.uploads.dataset.entries, &(&1.client_size > ceiling))
+  end
+
+  defp reject_oversized(socket, entries) do
+    ceiling = socket.assigns.limits.max_upload_size
+    socket = Enum.reduce(entries, socket, &cancel_upload(&2, :dataset, &1.ref))
+    put_flash(socket, :error, "File exceeds the maximum upload size of #{format_bytes(ceiling)}.")
   end
 
   # Writes a consumed upload to blob storage and returns its staged descriptor,
@@ -222,7 +245,10 @@ defmodule DataSymphonyWeb.UploadLive do
     String.replace(Integer.to_string(count), ~r/\B(?=(\d{3})+(?!\d))/, ",")
   end
 
-  defp error_to_string(:too_large), do: "File exceeds the maximum size limit."
+  defp error_to_string(:too_large) do
+    "File exceeds the maximum upload size of #{format_bytes(Limits.max_upload_size())}."
+  end
+
   defp error_to_string(:too_many_files), do: "Only one file can be uploaded at a time."
   defp error_to_string(:not_accepted), do: "Only .csv files are accepted."
   defp error_to_string(_other), do: "This file could not be accepted."
