@@ -119,7 +119,7 @@ MVP strategy set:
 
 | Name                   | Output                                                                  |
 | ---------------------- | ----------------------------------------------------------------------- |
-| `linear`               | Linear interp from `[min, max]` of derived ints into the role's range   |
+| `linear`               | Min-max interp from the column's observed `[data_min, data_max]` onto the role's range `[min, max]` |
 | `string_sum`           | Sum of character codes of the cell string, modulo target range          |
 | `string_sum_mod_scale` | `string_sum` then quantized into the active scale                       |
 | `parity_gate`          | Even/odd of `string_sum` → on/off; used with the `gate` role            |
