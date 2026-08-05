@@ -69,13 +69,27 @@ the spec is signed off.
 - **MAP-2: Mapping configuration LiveView.** Per-column role, strategy,
   and range; global tempo, scale, and quantize controls.
 - **MAP-3: Note derivation pipeline.** Pure function: `(Dataset, mapping)`
-  → ordered list of note events for the MIDI service.
+  → ordered list of note events for the MIDI service. Computes each numeric
+  column's observed bounds (`data_min`/`data_max` — the smallest and largest
+  values, *not* an average) once, up front, and passes them to the strategies
+  via `context` so `linear` can do true min-max interpolation
+  (`out_min + (value - data_min) * (out_max - out_min) / (data_max - data_min)`)
+  instead of only clamping — otherwise out-of-range values pile up at 0/127.
+  The browser prototype `deriveNotes/2` in `priv/static/app.js` already computes
+  per-column min/max once and is the reference implementation to port; the two
+  must agree (or the JS one is retired). *Depends on MAP-1 (strategy registry).*
 - **MAP-4: Musical scale quantization.** Major, minor, pentatonic;
   quantize derived pitch integers into the chosen scale.
 - **MAP-5: Note-length quantization.** Apply `1/4`, `1/8`, `1/16`,
   `1/32`, or `none` rounding to derived durations.
 - **MAP-6: Rest handling.** `nil` pitch and falsy `gate` columns produce
   rests; rests preserve sequence position and timing.
+- **MAP-7: Strategy help affordance.** In the mapping config UI, explain each
+  strategy inline: a live-updating description plus an example-data hint that
+  tracks the selected strategy, backed by a focusable `?` info popover for the
+  quick gloss. Copy is sourced from the MVP strategy table in
+  `docs/03-domain-model.md`. *Depends on MAP-1 (strategy names) and MAP-2
+  (mapping config LiveView).*
 
 ## Epic 5 — MIDI Generation Service
 
