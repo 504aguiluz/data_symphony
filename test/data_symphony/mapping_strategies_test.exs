@@ -38,7 +38,26 @@ defmodule DataSymphony.MappingStrategiesTest do
   end
 
   describe "criterion 1 & 3: linear" do
-    test "interpolates a numeric cell and clamps into range" do
+    test "interpolates from the column's observed span onto the output range" do
+      params = %{min: 0, max: 127, data_min: 900, data_max: 1800}
+      # 900 -> 0, 1800 -> 127, 1500 -> round(0 + 600 * 127 / 900) = 85
+      assert MappingStrategies.linear("900", %{}, params) == 0
+      assert MappingStrategies.linear("1800", %{}, params) == 127
+      assert MappingStrategies.linear("1500", %{}, params) == 85
+    end
+
+    test "clamps values outside the observed span as a rounding guard" do
+      params = %{min: 0, max: 127, data_min: 900, data_max: 1800}
+      assert MappingStrategies.linear("500", %{}, params) == 0
+      assert MappingStrategies.linear("2000", %{}, params) == 127
+    end
+
+    test "a constant column yields the range midpoint" do
+      params = %{min: 0, max: 127, data_min: 50, data_max: 50}
+      assert MappingStrategies.linear("50", %{}, params) == 63
+    end
+
+    test "without observed bounds, falls back to clamping the raw value" do
       assert MappingStrategies.linear("64", %{}, %{min: 0, max: 127}) == 64
       assert MappingStrategies.linear("500", %{}, %{min: 0, max: 127}) == 127
       assert MappingStrategies.linear("-5", %{}, %{min: 0, max: 127}) == 0

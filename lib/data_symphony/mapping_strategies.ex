@@ -19,12 +19,17 @@ defmodule DataSymphony.MappingStrategies do
   Every strategy is a `t:strategy/0`: `(cell_string, context, params)` returning
   an integer or `nil`. An empty or `nil` cell yields `nil` (a rest). `params`
   carries per-column configuration (`:min`, `:max`, and `:buckets` for
-  `bucketed`); `context` carries sequence-wide state such as `:scale`.
+  `bucketed`; plus the observed `:data_min`/`:data_max` column bounds consumed
+  by `linear`); `context` carries sequence-wide state such as `:scale`.
+
+  The observed column bounds are computed once per column by the note-derivation
+  pipeline (MAP-3) and threaded through `params`, so strategies stay pure — they
+  are handed the span rather than discovering it.
 
   MVP strategy set (`docs/03-domain-model.md`):
 
-    * `"linear"` — linear interpolation of a numeric cell from `[min, max]`
-      into the role's range.
+    * `"linear"` — min-max interpolation of a numeric cell from its column's
+      observed `[data_min, data_max]` span onto the output range `[min, max]`.
     * `"string_sum"` — sum of the cell's character codes, folded into range.
     * `"string_sum_mod_scale"` — `string_sum`, then snapped to the active scale.
     * `"parity_gate"` — even/odd of `string_sum` → on/off, for the `gate` role.
@@ -34,10 +39,18 @@ defmodule DataSymphony.MappingStrategies do
   @typedoc "A sequence-wide derivation context (e.g. the active musical scale)."
   @type context :: %{optional(:scale) => String.t()}
 
-  @typedoc "Per-column strategy parameters (range and, for `bucketed`, count)."
+  @typedoc """
+  Per-column strategy parameters.
+
+  `:min`/`:max` are the output range; `:data_min`/`:data_max` are the column's
+  observed value span (used by `linear` to interpolate); `:buckets` is the
+  `bucketed` count.
+  """
   @type params :: %{
           optional(:min) => integer(),
           optional(:max) => integer(),
+          optional(:data_min) => number(),
+          optional(:data_max) => number(),
           optional(:buckets) => pos_integer()
         }
 
@@ -98,16 +111,26 @@ defmodule DataSymphony.MappingStrategies do
     end
   end
 
-  @doc "Linear interpolation of a numeric `cell` from `[min, max]` into range."
+  @doc """
+  Interpolates a numeric `cell` from its column's observed span onto the range.
+
+  When `params` carries the column's `:data_min`/`:data_max` bounds, the value
+  is mapped proportionally from `[data_min, data_max]` onto the output range
+  `[min, max]` (min-max normalization), then clamped as a rounding guard — so
+  values spread across the range instead of piling up at the endpoints. A
+  constant column (`data_min == data_max`) yields the range midpoint. Without
+  bounds, it falls back to clamping the raw value into `[min, max]`.
+  """
   @spec linear(String.t() | nil, context(), params()) :: integer() | nil
   def linear(cell, _context, params) do
-    case parse_number(cell) do
-      value when is_integer(value) ->
-        {min, max} = range(params)
-        clamp(value, min, max)
+    {min, max} = range(params)
 
-      nil ->
-        nil
+    with value when is_integer(value) <- parse_number(cell),
+         {:bounds, data_min, data_max} <- resolve_data_bounds(params, value) do
+      interpolate(value, data_min, data_max, min, max)
+    else
+      nil -> nil
+      {:clamp, value} -> clamp(value, min, max)
     end
   end
 
@@ -193,6 +216,31 @@ defmodule DataSymphony.MappingStrategies do
 
   defp range(params) do
     {Map.get(params, :min, @default_min), Map.get(params, :max, @default_max)}
+  end
+
+  # Resolves how `linear` should map `value`: `{:bounds, data_min, data_max}` to
+  # interpolate from the column's observed span, or `{:clamp, value}` when
+  # either bound is absent (fall back to clamping the raw value).
+  defp resolve_data_bounds(params, value) do
+    case {Map.get(params, :data_min), Map.get(params, :data_max)} do
+      {data_min, data_max} when is_number(data_min) and is_number(data_max) ->
+        {:bounds, data_min, data_max}
+
+      _ ->
+        {:clamp, value}
+    end
+  end
+
+  # Map `value` from `[data_min, data_max]` onto `[out_min, out_max]`, clamping
+  # as a rounding guard. A constant column yields the range midpoint (matching
+  # the browser prototype's `mapRange`).
+  defp interpolate(_value, data_min, data_max, out_min, out_max)
+       when data_min == data_max,
+       do: clamp(div(out_min + out_max, 2), out_min, out_max)
+
+  defp interpolate(value, data_min, data_max, out_min, out_max) do
+    scaled = out_min + (value - data_min) * (out_max - out_min) / (data_max - data_min)
+    clamp(round(scaled), out_min, out_max)
   end
 
   defp clamp(value, min, max), do: value |> max(min) |> min(max)
